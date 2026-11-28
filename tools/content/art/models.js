@@ -263,8 +263,8 @@ function constructionYard({busy=0,blink=0}={}){
     slope([-31,-12,1],[6,-8,9],1,M.concDk),
     // Roof hatches (where finished sections are lifted out) in a hazard-
     // yellow frame, and building stock on the pad in front of the hall.
-    box([-29,-1,9],[3,17,9.6],HZ),
-    box([-28,0,9],[-13.3,16,10.8],M.steel),box([-12.7,0,9],[2,16,10.8],M.steel),
+    box([-29,-1,9],[3,17,9.6],{ramp:"fire",lo:3,hi:8}),
+    box([-28,0,9],[-13.3,16,10.8],M.steelDk),box([-12.7,0,9],[2,16,10.8],M.steelDk),
     ...[0,1,2].map(i=>box([-31+i*0.6,20.6,1+i*1.1],[-17-i*0.6,22.6,2+i*1.1],M.steelDk)),
     box([-14,20.4,1],[-6,22.8,4.2],M.house),box([-4,20.6,1],[3,22.6,2.6],M.concrete),
     box([12,-4,1],[32,20,12],M.olive),
