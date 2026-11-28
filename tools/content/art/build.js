@@ -147,7 +147,7 @@ function turretVehicle(body,turret,size=32,scale=1){
 function harvesterFrames(scale=1){
   const frames=[];
   for(let k=0;k<32;k++)frames.push(unitFrame(m.harvester(0),32,k,{},scale));
-  for(let d=0;d<9;d++)for(let st=0;st<4;st++)frames.push(unitFrame(m.harvester(st),32,(d*4)%32,{},scale));
+  for(let d=0;d<9;d++)for(let st=0;st<4;st++)frames.push(unitFrame(m.harvester(st,true),32,(d*4)%32,{},scale));
   return frames;
 }
 // Rifle infantry: the MiniGunnerDos table (idata.cpp:63-98); frame =

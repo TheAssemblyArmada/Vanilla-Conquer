@@ -185,7 +185,9 @@ function jeepTurret(){
 // Harvester (HARV): tracked collector with a ribbed drum across the front,
 // a cab offset to the left and an open hopper heaped with crystal. stage
 // 0-3 turns the drum (the ribs step sideways). House colour is trim only.
-function harvester(stage=0){
+// harvesting: the drum throws crystal chips and dust ahead of it, in a
+// different spray at each stage, so the four scoop frames read as motion.
+function harvester(stage=0,harvesting=false){
   const parts=[
     box([-6.5,-7,0],[-4,8,2.6],M.track),box([4,-7,0],[6.5,8,2.6],M.track),
     box([-4.5,-6,1.5],[4.5,8,4],M.oliveDk),
@@ -216,6 +218,15 @@ function harvester(stage=0){
     ]),
   ];
   for(let r=-2;r<=2;r++){const x=r*2.1+(stage%4)*0.52;parts.push(cyl([x,-9,1.8],2.1,x-0.35,x+0.35,M.steel,"x"));}
+  if(harvesting){
+    const st=stage%4,f={noShadow:true};
+    // Chips arc up from the drum; dust rolls out low on either side.
+    for(let k=0;k<3;k++){
+      const a=(st+k*1.3)/4*Math.PI,x=-3.5+((k*5+st*3)%8);
+      parts.push(sphere([x,-9.8-Math.sin(a)*0.8,2.2+Math.sin(a)*2.4],0.65,M.greenLt,f));
+    }
+    parts.push(sphere([-4.5-st*0.4,-11+st*0.3,1.2],1.3+st*0.35,M.sand,f),sphere([4.5+st*0.4,-11+st*0.3,1.2],1.7-st*0.25,M.sand,f));
+  }
   return parts;
 }
 // Mobile base vehicle (MCV): long truck carrying a folded construction yard,
@@ -229,7 +240,9 @@ function mcv(){
     box([-5,-7.5,7.5],[5,-6,8.2],M.house),
     box([-5.5,-5,4.5],[5.5,8.5,8],M.concrete),
     box([-5.8,-4,5.6],[5.8,7.5,6.8],M.house),
-    box([-4.5,-4,8],[1,7.5,8.6],M.concDk),
+    // The deck panel carries the owner's colour (the band along the sides
+    // alone read only up close).
+    box([-4.5,-4,8],[1,7.5,8.6],M.houseDk),
     cyl([3.5,6.3,8],1.1,8,9.9,M.steel),
     box([2.8,-4,9],[4.2,7.4,9.9],M.steel),
     box([2.9,-4,8],[4.1,-3,9],M.steelDk),

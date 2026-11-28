@@ -88,7 +88,7 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
       const px=roster[n+".SHP"][roster[n+".SHP"].length/2].pixels;
       assert.ok(new Set(px.filter(v=>flame.has(v))).size>=2,n+" damaged frame has no layered fire");
     }}
-  const vehicles={MTNK:[m.tankBody(),m.tankTurret()],JEEP:[m.jeepBody(),m.jeepTurret()],HARV:[m.harvester(0),m.harvester(3)],MCV:[m.mcv()]};
+  const vehicles={MTNK:[m.tankBody(),m.tankTurret()],JEEP:[m.jeepBody(),m.jeepTurret()],HARV:[m.harvester(0),...[0,1,2,3].map(st=>m.harvester(st,true))],MCV:[m.mcv()]};
   for(const [n,models] of Object.entries(vehicles))for(const parts of models)for(let k=0;k<32;k+=2)
     assert.equal(overflow(parts,32,32,{heading:frameHeading(k)}),0,n+" reaches past its frame at heading "+k);
   for(const pose of [{},{walk:0.25},{aim:true,flash:true},{prone:true,crawl:0.5},{fall:1},{wave:1}])for(let f=0;f<8;f++)

@@ -149,7 +149,13 @@ function pips(){
   out.push(pip(0),pip(accent(1)));
   const tag=(word,c)=>{const f=frame(W,H);const w=textWidth(word)+4;const x=Math.floor((W-w)/2);
     plate(f,x,0,w,7,{face:13,edge:1});text(f,word,x+2,1,c);return f;};
-  out.push(tag("PRI",S(1)),tag("READY",accent(0)),tag("HOLD",rampIndex("fire",2)));
+  // READY and HOLD sit over the cameo picture (sidebar.cpp:2019-2050): a
+  // solid coloured plate with dark letters and a dark rim reads over any
+  // art, where light letters on a dark plate got lost.
+  const banner=(word,face,rim)=>{const f=frame(W,H);const w=textWidth(word)+6;const x=Math.floor((W-w)/2);
+    rect(f,x,0,w,8,rim);rect(f,x+1,1,w-2,6,face);
+    text(f,word,x+3,1,rampIndex("dark",15));return f;};
+  out.push(tag("PRI",S(1)),banner("READY",accent(1),rampIndex("dark",14)),banner("HOLD",rampIndex("fire",3),rampIndex("dark",14)));
   out.push(pip(rampIndex("fire",2)),pip(rampIndex("sand",0)),pip(rampIndex("fire",8)));
   return out;
 }

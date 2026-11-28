@@ -337,6 +337,11 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       stock on the pad; the refinery heaps crystal on its unloading pad
       and lights its vats while siphoning; the damaged factory door no
       longer leaves a black bar across the opening.
+      Sixth pass: the mobile base vehicle's deck panel carries house
+      colour; the harvester's scoop frames throw crystal chips and dust,
+      different at each stage; READY and HOLD are solid teal and amber
+      tags with dark letters, checked against where sidebar.cpp draws them
+      over the cameo.
 - [x] **Command interface.** Sidebar plates, buttons with pictograms,
       power gauge and drain marker, build clock, READY/HOLD tags, scroll
       arrows, tabs, radar housing and placement grid (`art/ui.js`); all 178
