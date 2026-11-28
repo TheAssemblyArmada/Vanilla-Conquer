@@ -35,6 +35,20 @@ const M={
 const box=(min,max,mat,extra={})=>({shape:"box",min,max,mat,...extra});
 const cyl=(c,r,lo,hi,mat,axis="z",extra={})=>({shape:"cyl",c,r,lo,hi,mat,axis,...extra});
 const sphere=(c,r,mat,extra={})=>({shape:"sphere",c,r,mat,...extra});
+// The same parts shifted by [dx,dy,dz].
+function moved(parts,[dx,dy,dz]){
+  const add=v=>[v[0]+dx,v[1]+dy,v[2]+dz];
+  return parts.map(p=>{
+    const q={...p};
+    if(p.min){q.min=add(p.min);q.max=add(p.max);delete q._planes;}
+    if(p.c)q.c=add(p.c);
+    if(p.at)q.at=add(p.at);
+    if(p.shape==="cyl"){const ax=p.axis||"z",o={x:dx,y:dy,z:dz}[ax];q.lo=p.lo+o;q.hi=p.hi+o;}
+    if(p.planes)q.planes=p.planes.map(({n,d})=>({n,d:d+n[0]*dx+n[1]*dy+n[2]*dz}));
+    if(p.bounds)q.bounds=[add(p.bounds[0]),add(p.bounds[1])];
+    return q;
+  });
+}
 // A flame on a surface at (x,y,z): an orange body, a yellow core on the side
 // the camera sees, a red tongue above and, from size 1 up, a smoke puff
 // drifting east. One glow colour would draw as a flat white dot.
@@ -78,6 +92,7 @@ function slope(min,max,zFront,mat){
 // cameos, render.js); at 1x they would only add noise. ADR-0006.
 const D=list=>list.map(p=>({...p,detail:true}));
 const HZ={ramp:"fire",lo:2,hi:7};                 // hazard yellow
+const CRANE={ramp:"fire",lo:1,hi:7,spec:0.2};
 // Hazard stripes along x (dir "x") or y on a flat strip at height z.
 function stripes(x0,y0,x1,y1,z,step=2,dir="x"){
   const out=[];let k=0;
@@ -247,9 +262,10 @@ function constructionYard({busy=0,blink=0}={}){
     box([12,-4,1],[32,20,12],M.olive),
     box([14,-2,12],[30,10,15],M.glass),
     box([12,17,1],[32,20,12],M.house),
-    box([mx-1.3,my-1.3,12],[mx+1.3,my+1.3,21],M.steel),
+    // Crane in hazard yellow, so the yard's signature reads at 1x.
+    box([mx-1.4,my-1.4,12],[mx+1.4,my+1.4,21],CRANE),
     box([mx-1.8,my-1.8,21],[mx+1.8,my+1.8,23],M.house),
-    jib(-1,L,23,24.2,M.steel),
+    jib(-1,L,23,24.4,CRANE,0.9),
     jib(-4.5,-1.5,21.6,23.6,M.concDk,1.1),
     box([tx-1.1,ty-1.1,15],[tx+1.1,ty+1.1,17.2],M.steelDk),
     sphere([-30,-4,11],1.3,blink?M.light:M.lightOff),
@@ -462,6 +478,6 @@ function rifleman(p={}){
   return parts;
 }
 
-module.exports={M,box,cyl,sphere,slope,flame,vault,tankBody,tankTurret,jeepBody,jeepTurret,harvester,mcv,
+module.exports={M,box,cyl,sphere,slope,flame,vault,moved,tankBody,tankTurret,jeepBody,jeepTurret,harvester,mcv,
   constructionYard,powerPlant,refinery,barracks,factory,guardTower,rifleman};
 

@@ -323,6 +323,13 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       (its jib vanished for half the turn), the harvester's load heaps
       above the rim; building cameos face south without the pad, as on the
       map, over a blueprint grid, with the object's shadow on the plate.
+      Fourth pass: build-ups deck over their open bays frame by frame;
+      the yard's crane is hazard yellow; the rifle squad cameo shows three
+      riflemen; structure cameos carry a net power badge (bdata.cpp POWER
+      minus DRAIN, green supply, amber drain); empty build slots are
+      hatched; explosions have a flash ring, a smooth fireball and grey
+      smoke puffs (no per-pixel speckle at 2x), flames shade yellow to
+      red, and shells and missiles leave tracers.
 - [x] **Command interface.** Sidebar plates, buttons with pictograms,
       power gauge and drain marker, build clock, READY/HOLD tags, scroll
       arrows, tabs, radar housing and placement grid (`art/ui.js`); all 178

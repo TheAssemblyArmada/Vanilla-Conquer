@@ -109,6 +109,13 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
     assert.ok(lit>20,name+" has no name strip");
   }
   assert.throws(()=>cameo(m.guardTower(),"MUCH TOO LONG A NAME HERE"),/too wide/);
+  // Structure cameos carry a power badge: green for a supply, amber for a
+  // drain (bdata.cpp POWER - DRAIN).
+  for(const [n,supply] of [["NUKE",1],["FACT",1],["PROC",0],["PYLE",0],["WEAP",0],["GTWR",0]]){
+    const f=roster[n+"ICNH.SHP"][0],c=supply?rampIndex("grass",0):rampIndex("fire",3);
+    let lit=0;for(let y=2;y<11;y++)for(let x=30;x<64;x++)if(f.pixels[y*64+x]===c)lit++;
+    assert.ok(lit>=8,n+" cameo has no "+(supply?"supply":"drain")+" badge");
+  }
   // The same at 2x, with the fine detail the HD sheets add.
   for(const [n,[parts,w,h]] of Object.entries(structures))assert.equal(overflow(parts,w*2,h*2,{scale:2}),0,n+" HD reaches past its frame");
   for(const [n,models] of Object.entries(vehicles))for(const parts of models)for(let k=0;k<32;k+=4)

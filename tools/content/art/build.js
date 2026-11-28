@@ -84,9 +84,9 @@ function damaged(parts,seed,flicker=0){
 // Clip a model to z <= h (build-up animation). Every part the cut goes
 // through is marked so its cut face renders as an open interior crossed by
 // girders (render.js cap) instead of a finished roof.
-function clip(parts,h){
+function clip(parts,h,fill=0){
   const out=[];
-  const cap={z:h};
+  const cap={z:h,fill};
   for(const p of parts){
     if(p.shape==="box"){
       if(p.min[2]>=h)continue;
@@ -210,7 +210,8 @@ function buildup(w,h,model,count=16,scale=1){
       if(f===1)parts=parts.concat(clip(model.slice(1),1.2));
     }else{
       const z=Math.max(1.2,top*(f-ground+1)/(rise+1));
-      parts=[pad,...clip(model.slice(1),z),...scaffold(model,z)];
+      // Decking closes over the open bays as the walls rise.
+      parts=[pad,...clip(model.slice(1),z,0.85*(f-ground)/rise),...scaffold(model,z)];
     }
     frames.push(frame(W,H,render(parts,{width:W,height:H,origin:[W/2,H/2],scale})));
   }
@@ -226,7 +227,9 @@ function buildup(w,h,model,count=16,scale=1){
 // the picture and the left column reads as buildings at a glance. Units turn
 // to a three-quarter view. The object's shadow falls on the plate.
 const CAMEO_W=64,CAMEO_H=48,STRIP=9;
-function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false}={}){
+// power: the structure's net power (bdata.cpp POWER minus DRAIN), shown as
+// a badge in the top-right corner: green for a supply, amber for a drain.
+function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false,power}={}){
   // The pad is a low slab as the first part (models.js pad); the guard tower
   // has none.
   if(structure&&parts[0].shape==="box"&&parts[0].max[2]<=1)parts=parts.slice(1);
@@ -257,15 +260,23 @@ function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false}={}){
     return bg;
   };
   const f=frame(W,H,Array.from({length:W*H},(_,i)=>plateAt(i%W,Math.floor(i/W))));
+  let badge=null;
   if(label){
     const tw=ui.textWidth(label);
     if(tw>W-4)throw Error("Cameo label too wide: "+label);
     ui.text(f,label,Math.floor((W-tw)/2),stripTop+2,rampIndex("steel",1));
   }
+  if(power!==undefined){
+    const word=(power>0?"+":"-")+Math.abs(power),c=power>0?rampIndex("grass",0):rampIndex("fire",3);
+    const bw=ui.textWidth(word)+ui.BOLT_W+5,bx=W-2-bw,by=2;
+    for(let y=by;y<by+9;y++)for(let x=bx;x<bx+bw;x++)f.pixels[y*W+x]=(y===by||y===by+8||x===bx||x===bx+bw-1)?rampIndex("steel",10):rampIndex("steel",15);
+    ui.bolt(f,bx+2,by+2,c);ui.text(f,word,bx+3+ui.BOLT_W,by+2,c);
+    badge={x0:bx,y0:by,x1:bx+bw,y1:by+9};
+  }
   const px=new Array(SW*SH);
   for(let y=0;y<SH;y++)for(let x=0;x<SW;x++){
     const X=Math.floor(x/sc),Y=Math.floor(y/sc),i=y*SW+x;
-    const inner=Y<stripTop;
+    const inner=Y<stripTop&&!(badge&&X>=badge.x0&&X<badge.x1&&Y>=badge.y0&&Y<badge.y1);
     px[i]=inner&&art[i]===4?rampIndex("dark",14):inner&&art[i]?art[i]:f.pixels[Y*W+X];
   }
   return [frame(SW,SH,px)];
@@ -319,19 +330,24 @@ function rosterFrames(scale=1){
 // the .TEM or .SHP variant; both are written). Labels are the authored names
 // (shell.html roster guide), shortened only where the strip is too narrow.
 function cameoFrames(scale=1){
-  const tankB=m.tankBody(),tankT=m.tankTurret(),c=(p,l)=>cameo(p,l,{scale}),b=(p,l)=>cameo(p,l,{scale,structure:true});
+  const tankB=m.tankBody(),tankT=m.tankTurret(),c=(p,l)=>cameo(p,l,{scale}),b=(p,l,power)=>cameo(p,l,{scale,structure:true,power});
   return {
-    NUKE:b(m.powerPlant({phase:1}),"POWER PLANT"),
-    PROC:b(m.refinery(),"REFINERY"),
-    PYLE:b(m.barracks({wave:2}),"BARRACKS"),
-    WEAP:b(m.factory({open:0}),"VEHICLE FACTORY"),
-    GTWR:b(m.guardTower(),"GUARD TOWER"),
-    FACT:b(m.constructionYard(),"CONST YARD"),
+    // Net power from tiberiandawn/bdata.cpp (POWER - DRAIN): power plant
+    // 100-0, refinery 10-40, barracks 0-20, factory 0-30, guard tower
+    // 0-10, construction yard 30-15.
+    NUKE:b(m.powerPlant({phase:1}),"POWER PLANT",100),
+    PROC:b(m.refinery(),"REFINERY",-30),
+    PYLE:b(m.barracks({wave:2}),"BARRACKS",-20),
+    WEAP:b(m.factory({open:0}),"VEHICLE FACTORY",-30),
+    GTWR:b(m.guardTower(),"GUARD TOWER",-10),
+    FACT:b(m.constructionYard(),"CONST YARD",15),
     HARV:c(m.harvester(0),"HARVESTER"),
     JEEP:c(m.jeepBody().concat(m.jeepTurret()),"SCOUT CAR"),
     MTNK:c(tankB.concat(tankT),"BATTLE TANK"),
     MCV:c(m.mcv(),"MOBILE BASE"),
-    E1:c(m.rifleman({aim:true}),"RIFLE SQUAD"),
+    // "Rifle Squad" (the authored name, boot-pack.js TXT_E1): a lead
+    // rifleman aiming with two more behind him.
+    E1:c([...m.rifleman({aim:true}),...m.moved(m.rifleman({}),[-4.2,4.5,0]),...m.moved(m.rifleman({}),[4.2,4.5,0])],"RIFLE SQUAD"),
   };
 }
 function files(){

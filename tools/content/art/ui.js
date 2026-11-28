@@ -53,7 +53,13 @@ const GLYPHS={A:"010101111101101",D:"110101101101110",E:"111100110100111",H:"101
   I:"111010010010111",L:"100100100100111",O:"111101101101111",P:"110101110100100",R:"110101110101101",
   Y:"101101010010010",N:"10011101101110011001",M:"1000111011101011000110001",S:"111100111001111",C:"111100100100111",G:"111100101101111",
   B:"110101110101110",F:"111100110100100",K:"101101110101101",T:"111010010010010",U:"101101101101111",V:"101101101101010",
-  W:"1000110001101011101110001",Q:"010101101110011"};
+  W:"1000110001101011101110001",Q:"010101101110011",
+  "0":"111101101101111","1":"010110010010111","2":"111001111100111","3":"111001111001111","4":"101101111001001",
+  "5":"111100111001111","6":"111100111101111","7":"111001010010010","8":"111101111101111","9":"111101111001111",
+  "+":"000010111010000","-":"000000111000000"};
+// Lightning bolt for the power badge on structure cameos (3x5).
+const BOLT="011010111010100",BOLT_W=3;
+function bolt(f,x,y,c){for(let i=0;i<BOLT.length;i++)if(BOLT[i]==="1")rect(f,x+i%3,y+Math.floor(i/3),1,1,c);}
 // Width in pixels of a word set in the 3x5 font (4 px advance).
 const textWidth=str=>[...str].reduce((w,ch)=>w+(GLYPHS[ch]?glyphWidth(GLYPHS[ch]):3)+1,0)-1;
 // Glyphs are 3 wide except where the string says otherwise (N, M, W are
@@ -114,9 +120,12 @@ function arrow(up,W=32,H=24){
   }
   return frames;
 }
+// An empty build slot: a sunken plate with diagonal hatching, so it reads
+// as "nothing here" and not as a picture still loading.
 function stripFiller(){
-  return [0,1].map(()=>{const f=frame(64,48);plate(f,0,0,64,48,{face:12,sunk:true,edge:1});
-    for(let y=4;y<44;y+=6)rect(f,4,y,56,1,S(13));rivet(f,3,3);rivet(f,59,3);rivet(f,3,43);rivet(f,59,43);return f;});
+  return [0,1].map(()=>{const f=frame(64,48);plate(f,0,0,64,48,{face:13,sunk:true,edge:1});
+    rect(f,2,2,60,44,(x,y)=>((x+y)%8)<3?S(14):S(13));
+    rivet(f,3,3);rivet(f,59,3);rivet(f,3,43);rivet(f,59,43);return f;});
 }
 // Build clock: the unbuilt part is a translucent wedge (index 3) that sweeps
 // clockwise from twelve o'clock as the build completes.
@@ -298,4 +307,4 @@ function files(){
     "HBTN-UP2.SHP":arrow(true,32,18),"HBTN-DN2.SHP":arrow(false,32,18),
   };
 }
-module.exports={files,placementGrid,texture,title,encodePCXImage,text,textWidth,GLYPHS};
+module.exports={files,placementGrid,texture,title,encodePCXImage,text,textWidth,GLYPHS,bolt,BOLT_W};

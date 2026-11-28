@@ -20,33 +20,51 @@ const fire=s=>rampIndex("fire",Math.max(0,Math.min(12,Math.round(s))));
 const smoke=s=>rampIndex("rock",Math.max(5,Math.min(15,Math.round(s*0.8+3))));
 const grey=s=>rampIndex("rock",Math.max(0,Math.min(15,Math.round(s))));
 function blank(w,h){return {width:w,height:h,pixels:new Array(w*h).fill(0)};}
+// Noise in logical pixels (SC x SC blocks), so the 1x file and its HD sheet
+// carry the same grain instead of per-pixel salt at 2x.
+const grain=(x,y,seed)=>hash(Math.floor(x/SC),Math.floor(y/SC),seed);
+// Smooth ragged edge: a few sine waves round the rim, phases from the seed.
+function rim(a,seed,amp=0.18){
+  let v=0;for(let k=0;k<3;k++)v+=Math.sin(a*(3+k*2)+hash(k,seed,9)*6.28)*(0.5/(k+1));
+  return 1+amp*v;
+}
 // Blob of radius r at (cx,cy) with a ragged edge; paint(dist01,x,y) -> index.
 function blob(f,cx,cy,r,seed,paint){
-  for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++){
-    const dx=x+0.5-cx,dy=y+0.5-cy,a=Math.atan2(dy,dx);
-    const rr=r*(0.8+0.35*hash(Math.round(a*5)+50,seed,1));
-    const d=Math.hypot(dx,dy)/Math.max(0.5,rr);
+  const x0=Math.max(0,Math.floor(cx-r*1.4)),x1=Math.min(f.width,Math.ceil(cx+r*1.4));
+  const y0=Math.max(0,Math.floor(cy-r*1.4)),y1=Math.min(f.height,Math.ceil(cy+r*1.4));
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+    const dx=x+0.5-cx,dy=y+0.5-cy;
+    const d=Math.hypot(dx,dy)/Math.max(0.5,r*rim(Math.atan2(dy,dx),seed));
     if(d<1){const v=paint(d,x,y);if(v)f.pixels[y*f.width+x]=v;}
   }
 }
-// Fireball: expands to its biggest frame, then cools to smoke.
+// Fireball: a bright flash ring, a core that swells to its biggest frame,
+// then cools into a cluster of grey smoke puffs that rise and thin out.
 function explosion(size,count,{seed=1,biggest=0.35,debris=0.5}={}){
   const frames=[];
   for(let i=0;i<count;i++){
     const t=i/(count-1),f=blank(size,size),c=size/2;
     const grow=t<biggest?t/biggest:1,cool=t<biggest?0:(t-biggest)/(1-biggest);
-    const R=size*0.42*(0.35+0.65*grow)*(1+cool*0.15);
-    // Smoke shell.
-    if(cool>0.15)blob(f,c,c-cool*size*0.08,R,seed+i,(d,x,y)=>hash(x,y,seed+i)<0.12*(1-cool)?0:smoke(6+d*6+cool*6));
-    // Fire core.
-    const coreR=R*(1-cool*0.95);
-    if(coreR>0.8)blob(f,c,c,coreR,seed+i*3,(d,x,y)=>fire(d*6+cool*5+hash(x,y,seed)*2));
+    const R=size*0.4*(0.35+0.65*grow)*(1+cool*0.1);
+    // Smoke: five puffs round the core, rising and thinning as it cools.
+    if(cool>0.1)for(let k=0;k<5;k++){
+      const a=k/5*Math.PI*2+hash(k,seed,4)*1.2,off=R*(0.25+0.3*cool);
+      const px=c+Math.cos(a)*off,py=c+Math.sin(a)*off*0.7-cool*size*0.12;
+      const pr=R*(0.5+0.2*hash(k,seed,5))*(0.8+0.4*cool);
+      blob(f,px,py,pr,seed*7+k,(d,x,y)=>d>0.55&&grain(x,y,seed+i+k)<cool*0.75?0:smoke(4+d*4+cool*4+grain(x,y,seed+k)*2));
+    }
+    // Fire core: white-yellow centre to red rim, shrinking as it cools.
+    const coreR=R*(1-cool*0.9);
+    if(coreR>0.8*SC)blob(f,c,c,coreR,seed+i*3,(d,x,y)=>fire(d*6+cool*4+grain(x,y,seed+i)*1.5));
+    // Flash ring on the first frames.
+    if(t<biggest*0.7){const rr=R*1.15;
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++){const dd=Math.hypot(x+0.5-c,y+0.5-c);if(Math.abs(dd-rr)<0.6*SC&&!f.pixels[y*size+x])f.pixels[y*size+x]=fire(1+t*4);}}
     // Debris sparks.
-    const n=Math.round(debris*size*0.4*(1-cool));
+    const n=Math.round(debris*size/SC*0.4*(1-cool));
     for(let k=0;k<n;k++){
       const a=hash(k,seed,2)*Math.PI*2,dist=R*(0.9+hash(k,seed,3)*0.7);
       const x=Math.round(c+Math.cos(a)*dist),y=Math.round(c+Math.sin(a)*dist);
-      if(x>=0&&y>=0&&x<size&&y<size)f.pixels[y*size+x]=fire(2+cool*6);
+      for(let yy=0;yy<SC;yy++)for(let xx=0;xx<SC;xx++)if(x+xx>=0&&y+yy>=0&&x+xx<size&&y+yy<size)f.pixels[(y+yy)*size+x+xx]=fire(2+cool*6);
     }
     frames.push(f);
   }
@@ -57,7 +75,7 @@ function hit(size,count,seed){
   const frames=[];
   for(let i=0;i<count;i++){
     const t=i/Math.max(1,count-1),f=blank(size,size),c=size/2;
-    blob(f,c,c-t*2,size*0.18+t*size*0.22,seed+i,(d,x,y)=>hash(x,y,seed+i)<t*0.5?0:t<0.3?fire(2+d*5):grey(5+d*6+t*4));
+    blob(f,c,c-t*2,size*0.18+t*size*0.22,seed+i,(d,x,y)=>d>0.5&&grain(x,y,seed+i)<t*0.6?0:t<0.3?fire(2+d*5):grey(5+d*6+t*4));
     if(t<0.5)for(let y=0;y<SC;y++)for(let x=0;x<SC;x++)f.pixels[(Math.round(c)+y)*size+Math.round(c)+x]=fire(0);
     frames.push(f);
   }
@@ -87,8 +105,11 @@ function flames(size,count,seed,scale=1){
       const x0=size*(0.25+0.5*hash(k,seed,1)),h=size*0.55*scale*(0.6+0.4*Math.abs(Math.sin(i*0.9+k*1.7)));
       for(let y=0;y<size;y++)for(let x=0;x<size;x++){
         const up=(base-y)/h,w=size*0.13*scale*(1-up)+0.6*SC;
-        if(up>=0&&up<1&&Math.abs(x+0.5-x0-Math.sin(i*0.7+up*3+k)*1.5*SC)<w){
-          const v=fire(up*7+hash(x,y,i+seed)*2);
+        const across=Math.abs(x+0.5-x0-Math.sin(i*0.7+up*3+k)*1.5*SC)/w;
+        if(up>=0&&up<1&&across<1){
+          // Yellow at the root and centre of each tongue, red at its edges
+          // and tip.
+          const v=fire(1+up*5+across*across*4+grain(x,y,i+seed));
           if(!f.pixels[y*size+x]||v<f.pixels[y*size+x])f.pixels[y*size+x]=v;
         }
       }
@@ -104,7 +125,7 @@ function smokeLoop(size,count,seed){
     const f=blank(size,size);
     for(let k=0;k<4;k++){
       const t=((i/count)+k/4)%1;
-      blob(f,size/2+Math.sin(t*6+k)*size*0.1,size*(0.85-t*0.7),size*(0.12+t*0.18),seed+k,(d,x,y)=>hash(x,y,i)<t*0.6?0:smoke(5+d*5+t*6));
+      blob(f,size/2+Math.sin(t*6+k)*size*0.1,size*(0.85-t*0.7),size*(0.12+t*0.18),seed+k,(d,x,y)=>d>0.5&&grain(x,y,i+k)<t*0.7?0:smoke(3+d*4+t*5));
     }
     frames.push(f);
   }
@@ -124,7 +145,7 @@ function ring(size,count){
   return frames;
 }
 // Projectile: a short glowing shell along each of 32 facings.
-function projectile(size,{len=4,width=1,ramp="fire",extra=0}={}){
+function projectile(size,{len=4,width=1,ramp="fire",extra=0,trail=0}={}){
   const frames=[];
   for(let k=0;k<32+extra;k++){
     const f=blank(size,size),c=size/2,a=-Math.PI/2-(k%32)*2*Math.PI/32;
@@ -135,6 +156,11 @@ function projectile(size,{len=4,width=1,ramp="fire",extra=0}={}){
       if(Math.abs(along)<L/2+0.5*SC&&across<Wd*0.5+0.5*SC){
         const tip=(along+L/2)/L;
         f.pixels[y*size+x]=ramp==="fire"?fire(1+(1-tip)*6):rampIndex("steel",3+Math.round((1-tip)*8));
+      }else if(trail&&along<-L/2&&along>-L/2-trail*SC&&across<0.5*SC){
+        // A fading tracer (shells) or exhaust (missiles) behind it.
+        const fade=(-L/2-along)/(trail*SC);
+        if(ramp==="fire"||fade<0.4)f.pixels[y*size+x]=ramp==="fire"?fire(5+fade*6):fire(2+fade*6);
+        else if(grain(x,y,k)>fade)f.pixels[y*size+x]=smoke(4+fade*6);
       }
     }
     frames.push(f);
@@ -213,8 +239,8 @@ function files(scale=1){
   put("SHADOW.SHP",shroud());
   put("MOVEFLSH.SHP",ring(z(24),5));put("BEACON.SHP",ring(z(24),5));
   // Projectiles.
-  put("120MM.SHP",projectile(z(16),{len:4}));put("50CAL.SHP",projectile(z(16),{len:3}));
-  put("MISSILE.SHP",projectile(z(16),{len:6,ramp:"steel"}));put("DRAGON.SHP",projectile(z(16),{len:5,ramp:"steel"}));
+  put("120MM.SHP",projectile(z(16),{len:4,trail:4}));put("50CAL.SHP",projectile(z(16),{len:3,trail:3}));
+  put("MISSILE.SHP",projectile(z(16),{len:6,ramp:"steel",trail:5}));put("DRAGON.SHP",projectile(z(16),{len:5,ramp:"steel",trail:5}));
   put("BOMB.SHP",projectile(z(16),{len:2,width:2,ramp:"steel",extra:8}));put("BOMBLET.SHP",projectile(z(16),{len:2,width:2,extra:6}));
   put("FLAME.SHP",projectile(z(16),{len:5,width:2}));put("LASER.SHP",projectile(z(16),{len:8}));
   put("ATOMICUP.SHP",projectile(z(16),{len:7,width:2,ramp:"steel"}));put("ATOMICDN.SHP",projectile(z(16),{len:7,width:2,ramp:"steel"}));

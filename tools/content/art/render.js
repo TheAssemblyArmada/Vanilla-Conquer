@@ -218,9 +218,14 @@ function render(parts,opts){
         // A part cut open by the build-up animation (build.js clip) shows its
         // cut face as a dark interior crossed by girders.
         let key=bp.mat;
+        // cap.fill (0..1) is the share of bays already decked over: they show
+        // the part's own material between the girders, so the build-up
+        // visibly progresses from frame to frame.
         if(bp.cap&&n[2]>0.9&&Math.abs(p[2]-bp.cap.z)<1e-3){
           const g=bp.cap.grid||6,gx=((p[0]%g)+g)%g,gy=((p[1]%g)+g)%g;
-          key=gx<1.2||gy<1.2?CAP_GIRDER:CAP_HOLE;
+          const bx=Math.floor(p[0]/g),by=Math.floor(p[1]/g);
+          const decked=(((Math.imul(bx,73856093)^Math.imul(by,19349663))>>>0)%997)/997<(bp.cap.fill||0);
+          key=gx<1.2||gy<1.2?CAP_GIRDER:decked?bp.mat:CAP_HOLE;
         }
         const e=counts.get(key)||{n:0,l:0};e.n++;e.l+=l;counts.set(key,e);
       }else if(castShadow&&opts.groundShadow!==false){
