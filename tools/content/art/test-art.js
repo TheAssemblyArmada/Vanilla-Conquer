@@ -79,6 +79,15 @@ console.log("PASS: "+Object.keys(roster).length+" roster files meet the engine f
   const structures={FACT:[m.constructionYard(),72,48],NUKE:[m.powerPlant(),48,48],PROC:[m.refinery(),72,72],
     PYLE:[m.barracks(),48,48],WEAP:[m.factory(),72,72],GTWR:[m.guardTower(),24,24]};
   for(const [n,[parts,w,h]] of Object.entries(structures))assert.equal(overflow(parts,w,h),0,n+" reaches past its frame");
+  // Damaged frames too (fires and smoke rise above the roofs), and the fires
+  // show more than one flame colour (a single glow shade draws as a white dot).
+  {const {damaged}=require("./build.js"),{rampIndex}=require("./palette.js");
+    const flame=new Set([2,4,6].map(i=>rampIndex("fire",i)));
+    for(const [n,[parts,w,h]] of Object.entries(structures))for(let fl=0;fl<3;fl++){
+      assert.equal(overflow(damaged(parts,w+h,fl),w,h),0,n+" damaged frame "+fl+" reaches past its frame");
+      const px=roster[n+".SHP"][roster[n+".SHP"].length/2].pixels;
+      assert.ok(new Set(px.filter(v=>flame.has(v))).size>=2,n+" damaged frame has no layered fire");
+    }}
   const vehicles={MTNK:[m.tankBody(),m.tankTurret()],JEEP:[m.jeepBody(),m.jeepTurret()],HARV:[m.harvester(0),m.harvester(3)],MCV:[m.mcv()]};
   for(const [n,models] of Object.entries(vehicles))for(const parts of models)for(let k=0;k<32;k+=2)
     assert.equal(overflow(parts,32,32,{heading:frameHeading(k)}),0,n+" reaches past its frame at heading "+k);

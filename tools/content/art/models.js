@@ -22,6 +22,12 @@ const M={
   greenLt: {ramp:"crystal",lo:1,hi:2,glow:true},
   crystal: {ramp:"crystal",lo:0,hi:7,spec:0.8},
   fire:    {ramp:"fire",lo:0,hi:6,glow:true},
+  // Flame layers (flame() below): glow materials always take their lo
+  // shade, so a flame needs a separate material per colour band.
+  flameCore:{ramp:"fire",lo:2,hi:2,glow:true},
+  flame:   {ramp:"fire",lo:4,hi:4,glow:true},
+  flameTip:{ramp:"fire",lo:6,hi:6,glow:true},
+  smoke:   {ramp:"rock",lo:9,hi:14},
   burnt:   {ramp:"dark",lo:6,hi:16},
   uniform: {ramp:"olive",lo:0,hi:9},
 };
@@ -29,6 +35,32 @@ const M={
 const box=(min,max,mat,extra={})=>({shape:"box",min,max,mat,...extra});
 const cyl=(c,r,lo,hi,mat,axis="z",extra={})=>({shape:"cyl",c,r,lo,hi,mat,axis,...extra});
 const sphere=(c,r,mat,extra={})=>({shape:"sphere",c,r,mat,...extra});
+// A flame on a surface at (x,y,z): an orange body, a yellow core on the side
+// the camera sees, a red tongue above and, from size 1 up, a smoke puff
+// drifting east. One glow colour would draw as a flat white dot.
+function flame([x,y,z],size=1,{smoke=true}={}){
+  const r=1.1*size,f={noShadow:true};
+  const out=[
+    sphere([x,y,z+r*0.6],r,M.flame,f),
+    sphere([x,y-r*0.1,z+r*1.5],r*0.6,M.flameTip,f),
+    sphere([x,y+r*0.45,z+r*0.75],r*0.55,M.flameCore,f),
+  ];
+  if(smoke&&size>=1)out.push(sphere([x+r*0.9,y-r*0.4,z+r*2.6],r*0.75,M.smoke,f));
+  return out;
+}
+// Arched roof (a quonset hut): a half-cylinder of radius r lying along y
+// from y0 to y1 at centre x, on a floor at z0, as a convex prism of n facets
+// (so the build-up clip can cut it like a box). roof: where damage decals sit.
+function vault(x,y0,y1,z0,r,mat,n=7){
+  const planes=[{n:[0,-1,0],d:-y0},{n:[0,1,0],d:y1},{n:[0,0,-1],d:-z0}];
+  for(let i=0;i<n;i++){
+    const a=Math.PI*(i+0.5)/n,nx=Math.cos(a),nz=Math.sin(a);
+    const d=Math.cos(Math.PI/(2*n))*r;
+    planes.push({n:[nx,0,nz],d:nx*x+nz*z0+d});
+  }
+  return {shape:"poly",mat,planes,bounds:[[x-r,y0,z0],[x+r,y1,z0+r]],
+    roof:{min:[x-r*0.35,y0+1,z0+r*0.92],max:[x+r*0.35,y1-1,z0+r]}};
+}
 // Box with a sloped front: the top falls from ztop at y=yBack to zFront at
 // y=yFront (yFront < yBack, i.e. the slope faces north).
 function slope(min,max,zFront,mat){
@@ -144,6 +176,9 @@ function harvester(stage=0){
     box([-4.5,-6,1.5],[4.5,8,4],M.oliveDk),
     box([-5,-1,4],[5,8,8.5],M.olive),
     box([-4,0,8.5],[4,7,9.2],M.crystal),
+    // The load heaps above the rim, so a full harvester reads as carrying
+    // crystal at 1x too.
+    sphere([-1.8,2.2,8.6],2.3,M.crystal),sphere([1.9,3.6,8.5],2.4,M.crystal),sphere([-0.6,5.4,8.4],1.9,M.crystal),
     box([-5,-1.2,8.5],[5,-0.2,9.4],M.house),
     box([-5.3,1,5],[-5,7,6.5],M.house),box([5,1,5],[5.3,7,6.5],M.house),
     box([-4.5,-6,4],[-0.5,-2,7.5],M.olive),
@@ -154,7 +189,7 @@ function harvester(stage=0){
     // Detail: crystal chunks in the hopper, hopper ribs, exhaust, lights,
     // ladder, track links.
     ...D([
-      ...[[-2.5,2],[1.5,1.5],[-1,4.5],[2.5,5]].map(([x,y])=>sphere([x,y,9.3],1,M.crystal)),
+      ...[[-3.2,1],[3.2,1.4],[-3.1,5.8],[2.9,6],[0.4,1.2]].map(([x,y])=>sphere([x,y,9.1],0.9,M.crystal)),
       ...[1.5,3.5,5.5].map(y=>box([-5.3,y,4.5],[5.3,y+0.5,8.5],M.oliveDk)),
       cyl([3.5,-3.8,0],0.6,5.5,9,M.steelDk),
       sphere([-3.5,-6.5,6.6],0.5,M.glass),sphere([-1.5,-6.5,6.6],0.5,M.glass),
@@ -195,11 +230,14 @@ function mcv(){
 // ----- structures -----
 // Concrete pad helper: a low slab covering the footprint.
 const pad=(w,h,mat=M.concDk)=>box([-w/2+1,-h/2+1,0],[w/2-1,h/2-1,1],mat);
-// Construction yard (FACT, 3x2): low hall, control cabin, and a crane whose
-// arm swings while building (t = 0..1 over the active animation).
+// Construction yard (FACT, 3x2): low hall, control cabin, and a tower crane
+// (the yard's signature) whose jib swings a full turn while building (busy =
+// 0..1 over the active animation). The jib, counterweight and hook turn
+// about the mast with yaw, so they keep their shape at every angle.
 function constructionYard({busy=0,blink=0}={}){
-  const a=busy*Math.PI*2;
-  const armX=Math.cos(a)*9,armY=Math.sin(a)*4;
+  const a=busy*Math.PI*2,mx=22,my=10,L=10.5;
+  const jib=(x0,x1,z0,z1,mat,w=0.7)=>box([mx+x0,my-w,z0],[mx+x1,my+w,z1],mat,{yaw:a,at:[mx,my,0]});
+  const tx=mx+Math.cos(a)*(L-1),ty=my+Math.sin(a)*(L-1);
   return [
     pad(72,48),
     box([-33,-8,1],[8,20,9],M.concrete),
@@ -209,9 +247,11 @@ function constructionYard({busy=0,blink=0}={}){
     box([12,-4,1],[32,20,12],M.olive),
     box([14,-2,12],[30,10,15],M.glass),
     box([12,17,1],[32,20,12],M.house),
-    cyl([22,10,12],1.6,12,20,M.steel),
-    box([22-1,10-1,19],[22+armX+1,10+armY+1,20.5],M.steel),
-    box([22+armX-1.5,10+armY-1.5,15],[22+armX+1.5,10+armY+1.5,19],M.steelDk),
+    box([mx-1.3,my-1.3,12],[mx+1.3,my+1.3,21],M.steel),
+    box([mx-1.8,my-1.8,21],[mx+1.8,my+1.8,23],M.house),
+    jib(-1,L,23,24.2,M.steel),
+    jib(-4.5,-1.5,21.6,23.6,M.concDk,1.1),
+    box([tx-1.1,ty-1.1,15],[tx+1.1,ty+1.1,17.2],M.steelDk),
     sphere([-30,-4,11],1.3,blink?M.light:M.lightOff),
     // Detail: roof seams and vents, hall windows and doors, cabin vents,
     // hazard stripes on the pad, crane cable.
@@ -224,7 +264,8 @@ function constructionYard({busy=0,blink=0}={}){
       ...windows(13,31,20,6,9,3),
       ...stripes(-33,21,8,23,1,2),
       ...stripes(-35,-22,-33,22,1,2,"y"),
-      box([22+armX-0.2,10+armY-0.2,15],[22+armX+0.2,10+armY+0.2,19],M.steel),
+      box([tx-0.2,ty-0.2,17.2],[tx+0.2,ty+0.2,23],M.steel),
+      ...[13.5,16,18.5].map(z=>box([mx-1.45,my-1.45,z],[mx+1.45,my+1.45,z+0.5],M.steelDk)),
     ]),
   ];
 }
@@ -258,8 +299,10 @@ function refinery({lights=0,full=false,dump=0}={}){
   const tilt=dump*4;
   return [
     pad(72,72),
-    cyl([-22,-15,0],8,1,14,M.steel),cyl([-22,-15,0],6,14,15,M.steelDk),
-    cyl([-3,-15,0],8,1,14,M.steel),cyl([-3,-15,0],6,14,15,M.steelDk),
+    // Silos open at the top on a vat of crystal: the link to the harvester's
+    // load and the crystal fields.
+    cyl([-22,-15,0],8,1,14,M.steel),cyl([-22,-15,0],6.3,14,14.6,M.crystal),
+    cyl([-3,-15,0],8,1,14,M.steel),cyl([-3,-15,0],6.3,14,14.6,M.crystal),
     box([-32,-6,1],[18,14,12],M.concrete),
     box([-32,11,1],[18,14,12],M.house),
     box([18,-20,1],[34,14,16],M.olive),
@@ -285,24 +328,23 @@ function refinery({lights=0,full=false,dump=0}={}){
     ]),
   ];
 }
-// Barracks (PYLE, 2x2): long quarters with a mast and a flag that waves.
+// Barracks (PYLE, 2x2): two arched huts (the silhouette no other roster
+// building has), house-coloured doors, a mast and a flag that waves.
 function barracks({wave=0}={}){
   const w=Math.sin(wave/10*Math.PI*2);
+  const huts=[-12.5,5];
   return [
     pad(48,48),
-    box([-21,-10,1],[13,14,8],M.olive),
-    slope([-21,-16,1],[13,-10,8],2,M.oliveDk),
-    box([-21,11,1],[13,14,8],M.house),
-    box([-14,0,8],[6,8,10],M.oliveDk),
-    box([-18,14,1],[-14,20,4],M.concrete),box([2,14,1],[6,20,4],M.concrete),
+    ...huts.map(x=>vault(x,-14.5,13,1,8,M.olive)),
+    ...huts.flatMap(x=>[box([x-3,13,1],[x+3,13.6,6.5],M.house),box([x-2,13.2,1],[x+2,13.9,5.2],M.track)]),
+    box([-4.5,-6,1],[-3,8,4],M.oliveDk),
     cyl([16,10,0],0.9,1,16,M.steel),
     box([16,10+w*0.6,12],[22,10.6+w*1.2,16],M.house),
-    // Detail: roof seams, windows and door, sandbags along the front, a
-    // drill-yard line.
+    // Detail: ribs over the arches, end windows, sandbags along the front,
+    // a drill-yard line.
     ...D([
-      ...seams(-21,-10,13,11,8,3.4,"y",M.oliveDk),
-      ...windows(-21,13,14,3.5,6,6),
-      box([-12,14,1],[-6,14.4,6],M.steelDk),
+      ...huts.flatMap(x=>[-10,-5,0,5,10].map(y=>vault(x,y,y+0.5,1,8.25,M.oliveDk,7))),
+      ...huts.flatMap(x=>[box([x-6,13,3],[x-4.2,13.5,5],M.glass),box([x+4.2,13,3],[x+6,13.5,5],M.glass)]),
       ...[...Array(9).keys()].map(i=>box([-20+i*3.6,18.5,1],[-17+i*3.6,20.5,2.2],M.sand)),
       ...stripes(8,16,13,22,1,1.2,"y"),
       cyl([16,10,0],1.6,1,1.8,M.concrete),
@@ -319,10 +361,13 @@ function factory({open=0,doorOnly=false}={}){
   if(doorOnly)return door;
   return [
     pad(72,72),
-    box([-32,-24,1],[32,24,12],M.concrete),
-    box([-32,-24,12],[32,-21,13.5],M.house),
-    box([-30,-19,12],[30,22,13],M.steelDk),
-    box([-28,-15,13],[-8,1,14.5],M.glass),box([8,-15,13],[28,1,14.5],M.glass),
+    box([-32,-24,1],[32,24,12],M.concrete,{roof:false}),
+    box([-32,-24,12],[32,-21,13.5],M.house,{roof:false}),
+    // Sawtooth roof: four ridges, each with a glazed south face.
+    ...[0,1,2,3].flatMap(i=>{const y0=-19+i*10.25,y1=y0+10.25;
+      const t=slope([-30,y0,12],[30,y1,16],12.4,{ramp:"steel",lo:5,hi:14});t.roof={min:[-30,y1-3,15.9],max:[30,y1,16]};
+      // The glazing faces away from the light; keep it bright (lit inside).
+      return [t,box([-29,y1,12.6],[29,y1+0.35,15.7],{ramp:"glass",lo:0,hi:2,spec:0.6})];}),
     box([-16,24,1],[-14,30,13],M.olive),box([14,24,1],[16,30,13],M.olive),
     box([-16,28,13],[16,30,14.5],M.house),
     box([-14,25,1],[14,26,2],M.track),
@@ -330,9 +375,8 @@ function factory({open=0,doorOnly=false}={}){
     // Detail: roof trusses, skylight frames, vents, wall windows, hazard
     // stripes on the apron.
     ...D([
-      ...seams(-30,-19,30,22,13,6,"x"),
-      ...seams(-28,-15,-8,1,14.5,4,"y",M.steelDk),...seams(8,-15,28,1,14.5,4,"y",M.steelDk),
-      ...vent(-20,10,13),...vent(-10,10,13),...vent(10,10,13),...vent(20,10,13),
+      ...[0,1,2,3].flatMap(i=>{const y1=-8.75+i*10.25;return [-24,-18,-12,-6,0,6,12,18,24].map(x=>box([x-0.3,y1+0.35,12.6],[x+0.3,y1+0.6,15.7],M.steel));}),
+      ...vent(-20,-19.6,16),...vent(20,-19.6,16),
       ...windows(-32,-16,24,6,10,3),...windows(16,32,24,6,10,3),
       ...stripes(-12,33,12,34,1,2),
       ...stripes(-14,30,-12,34,1,1,"y"),...stripes(12,30,14,34,1,1,"y"),
@@ -386,6 +430,7 @@ function rifleman(p={}){
       box([-1.4+c*0.3,4.5,0],[-0.2+c*0.3,6.5,1.2],M.oliveDk),box([0.2-c*0.3,4.5,0],[1.4-c*0.3,6.5,1.2],M.oliveDk),
       sphere([0,-3.4,1.6],1.5,M.skin),sphere([0,-3.2,2.2],1.4,M.house),
       cyl([0.9,-6,1.2],0.45,-6.5,-2,M.steel,"y"),
+      ...(p.flash?[sphere([0.9,-7.1,1.3],0.75,M.flame,{noShadow:true}),sphere([0.9,-6.9,1.6],0.4,M.flameCore,{noShadow:true})]:[]),
     ];
   }
   const ph=(p.walk||0)*Math.PI*2,st=Math.sin(ph)*1.4;
@@ -402,7 +447,7 @@ function rifleman(p={}){
   if(p.aim){
     parts.push(cyl([1.0,-3.2,6.2-kneel],0.5,-5.8,-0.8,M.steel,"y"));
     parts.push(box([0.4,-2.2,5.4-kneel],[1.8,-0.6,6.4-kneel],M.uniform));
-    if(p.flash)parts.push(sphere([1.0,-5.9,5.6-kneel],0.8,M.fire,{noShadow:true}));
+    if(p.flash)parts.push(sphere([1.0,-5.9,5.6-kneel],0.8,M.flame,{noShadow:true}),sphere([1.0,-5.7,5.9-kneel],0.45,M.flameCore,{noShadow:true}));
   }else{
     parts.push(cyl([1.9,0.2,4],0.45,1.2,6.8-kneel,M.steel,"z"));
     parts.push(box([-2.6,-0.6,3.4-kneel],[-1.9,0.6,6-kneel],M.uniform));
@@ -417,6 +462,6 @@ function rifleman(p={}){
   return parts;
 }
 
-module.exports={M,box,cyl,sphere,slope,tankBody,tankTurret,jeepBody,jeepTurret,harvester,mcv,
+module.exports={M,box,cyl,sphere,slope,flame,vault,tankBody,tankTurret,jeepBody,jeepTurret,harvester,mcv,
   constructionYard,powerPlant,refinery,barracks,factory,guardTower,rifleman};
 

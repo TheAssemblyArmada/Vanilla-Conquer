@@ -35,7 +35,17 @@ function hash(n){n=(n^61)^(n>>>16);n=n+(n<<3);n^=n>>>4;n=Math.imul(n,0x27d4eb2d)
 // read as hurt, so this always: burns at least half of the parts that are
 // not house colour (two at the least), lays scorch marks and a hole on the
 // two largest roofs, and sets two or three fires (flicker by frame). The pad
-// (first part) stays.
+// (first part) stays. A third of the burnt parts char black; the rest scorch
+// to the dark end of their own ramp, so the building stays recognisable.
+const {rampLength}=require("./palette.js");
+function scorch(mat){
+  if(mat.ramp==="house"||mat.fixed!==undefined)return m.M.burnt;
+  const len=rampLength(mat.ramp);
+  return {ramp:mat.ramp,lo:Math.min(len-3,Math.round(len*0.55)),hi:len-1};
+}
+// A part's roof: its own hint (arched or sloped roofs, models.js; false for
+// a top that is covered or too narrow) or the top of a box.
+const roofOf=p=>p.roof!==undefined?p.roof||null:p.shape==="box"?{min:p.min,max:p.max}:null;
 function damaged(parts,seed,flicker=0){
   const M=m.M;
   const candidates=[];
@@ -44,11 +54,13 @@ function damaged(parts,seed,flicker=0){
   for(let i=1;i<parts.length;i++)if(parts[i].detail&&hash(seed*41+i)<0.5)candidates.push(-i);
   const main=candidates.filter(i=>i>0);
   const ranked=main.slice().sort((a,b)=>hash(seed*31+a)-hash(seed*31+b));
-  const burn=new Set([...ranked.slice(0,Math.max(2,Math.ceil(main.length/2))),...candidates.filter(i=>i<0).map(i=>-i)]);
-  const out=parts.map((p,i)=>burn.has(i)?{...p,mat:M.burnt}:p);
-  // Largest roofs: box parts by top area.
+  const chosen=ranked.slice(0,Math.max(2,Math.ceil(main.length/2)));
+  const black=new Set(chosen.slice(0,Math.max(1,Math.round(chosen.length/3))));
+  const burn=new Set([...chosen,...candidates.filter(i=>i<0).map(i=>-i)]);
+  const out=parts.map((p,i)=>burn.has(i)?{...p,mat:black.has(i)?M.burnt:scorch(p.mat)}:p);
+  // Largest roofs by top area.
   const roofs=[];
-  for(let i=1;i<parts.length;i++){const p=parts[i];if(!p.detail&&p.shape==="box"&&!p.mat.glow&&p.max[2]>1.5)roofs.push(p);}
+  for(let i=1;i<parts.length;i++){const p=parts[i],r=roofOf(p);if(r&&!p.detail&&!p.mat.glow&&r.max[2]>1.5)roofs.push(r);}
   roofs.sort((a,b)=>(b.max[0]-b.min[0])*(b.max[1]-b.min[1])-(a.max[0]-a.min[0])*(a.max[1]-a.min[1]));
   const decals=[],fires=[];
   roofs.slice(0,2).forEach((p,r)=>{
@@ -61,7 +73,10 @@ function damaged(parts,seed,flicker=0){
     decals.push(m.box([Math.max(p.min[0],hx-hw),Math.max(p.min[1],hy-hh),z],[Math.min(p.max[0],hx+hw),Math.min(p.max[1],hy+hh),z+0.35],{ramp:"dark",lo:15,hi:17}));
     for(let k=0;k<(r===0?2:1);k++){
       const [fx,fy]=at(3+k);
-      fires.push(m.sphere([fx,fy,z+1],1.1+((flicker+k+r)%3)*0.45,M.fire,{noShadow:true}));
+      // Sized to the roof; small roofs (the guard tower) get no smoke, which
+      // would rise out of the frame.
+      const d=Math.max(w,h);
+      fires.push(...m.flame([fx,fy,z],Math.min(1.9,0.1*d+0.6)+((flicker+k+r)%3)*0.2,{smoke:d>=12}));
     }
   });
   return out.concat(decals,fires);
@@ -89,7 +104,10 @@ function clip(parts,h){
 // rising mass and a house-coloured walkway round it at the cut.
 function scaffold(parts,z){
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
-  for(const p of parts.slice(1))if(p.shape==="box"&&!p.detail){x0=Math.min(x0,p.min[0]);y0=Math.min(y0,p.min[1]);x1=Math.max(x1,p.max[0]);y1=Math.max(y1,p.max[1]);}
+  for(const p of parts.slice(1)){
+    const b=p.detail?null:p.shape==="box"?[p.min,p.max]:p.shape==="poly"?p.bounds:null;
+    if(b){x0=Math.min(x0,b[0][0]);y0=Math.min(y0,b[0][1]);x1=Math.max(x1,b[1][0]);y1=Math.max(y1,b[1][1]);}
+  }
   if(!isFinite(x0))return [];
   const out=[];
   const top=z+1.2;
@@ -180,7 +198,7 @@ function structureFrames(w,h,normal,count,scale=1){
 // the finished building (the engine then switches to the normal frames).
 function buildup(w,h,model,count=16,scale=1){
   const frames=[],W=w*scale,H=h*scale;
-  const top=Math.max(...model.filter(p=>!p.detail).map(p=>p.shape==="box"?p.max[2]:p.shape==="cyl"?((p.axis||"z")==="z"?p.hi:p.c[2]+p.r):p.shape==="sphere"?p.c[2]+p.r:20));
+  const top=Math.max(...model.filter(p=>!p.detail).map(p=>p.shape==="box"?p.max[2]:p.shape==="cyl"?((p.axis||"z")==="z"?p.hi:p.c[2]+p.r):p.shape==="sphere"?p.c[2]+p.r:p.bounds?p.bounds[1][2]:20));
   const pad=model[0];
   const ground=2,rise=count-1-ground;
   for(let f=0;f<count;f++){
@@ -203,8 +221,16 @@ function buildup(w,h,model,count=16,scale=1){
 // angle, over a name strip. The engine draws READY / HOLD 8 px above the
 // bottom edge "now that icons have names on them" (sidebar.cpp:2009-2037),
 // so the bottom rows are the name strip.
+// Structures (structure: true) are shown as they stand on the map: facing
+// south, without the concrete pad, over a faint blueprint grid, so they fill
+// the picture and the left column reads as buildings at a glance. Units turn
+// to a three-quarter view. The object's shadow falls on the plate.
 const CAMEO_W=64,CAMEO_H=48,STRIP=9;
-function cameo(parts,label,{k=28,maxScale=3.2,scale:sc=1}={}){
+function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false}={}){
+  // The pad is a low slab as the first part (models.js pad); the guard tower
+  // has none.
+  if(structure&&parts[0].shape==="box"&&parts[0].max[2]<=1)parts=parts.slice(1);
+  k??=structure?0:28;
   const {rampIndex}=require("./palette.js");
   const ui=require("./ui.js");
   const W=CAMEO_W,H=CAMEO_H;
@@ -219,10 +245,11 @@ function cameo(parts,label,{k=28,maxScale=3.2,scale:sc=1}={}){
   // The HD version (sc 2) renders the object at sc times the pixels; plate,
   // bevel and name strip are the 1x ones, each pixel sc x sc.
   const SW=W*sc,SH=H*sc;
-  const art=render(parts,{width:SW,height:SH,origin:[origin[0]*sc,origin[1]*sc],heading:frameHeading(k),scale:scale*sc,groundShadow:false,samples:3});
+  const art=render(parts,{width:SW,height:SH,origin:[origin[0]*sc,origin[1]*sc],heading:frameHeading(k),scale:scale*sc,samples:3});
   const stripTop=H-STRIP-1;
   const plateAt=(x,y)=>{
     let bg=rampIndex("steel",13-Math.round(y/H*2));
+    if(structure&&y>1&&y<stripTop-1&&x>1&&x<W-2&&(x%6===2||y%6===2))bg=rampIndex("steel",12);
     if(y>=stripTop)bg=rampIndex("steel",15);
     if(y===stripTop)bg=rampIndex("steel",10);
     if(x===0||y===0)bg=rampIndex("steel",6);
@@ -239,7 +266,7 @@ function cameo(parts,label,{k=28,maxScale=3.2,scale:sc=1}={}){
   for(let y=0;y<SH;y++)for(let x=0;x<SW;x++){
     const X=Math.floor(x/sc),Y=Math.floor(y/sc),i=y*SW+x;
     const inner=Y<stripTop;
-    px[i]=inner&&art[i]&&art[i]!==4?art[i]:f.pixels[Y*W+X];
+    px[i]=inner&&art[i]===4?rampIndex("dark",14):inner&&art[i]?art[i]:f.pixels[Y*W+X];
   }
   return [frame(SW,SH,px)];
 }
@@ -292,14 +319,14 @@ function rosterFrames(scale=1){
 // the .TEM or .SHP variant; both are written). Labels are the authored names
 // (shell.html roster guide), shortened only where the strip is too narrow.
 function cameoFrames(scale=1){
-  const tankB=m.tankBody(),tankT=m.tankTurret(),c=(p,l)=>cameo(p,l,{scale});
+  const tankB=m.tankBody(),tankT=m.tankTurret(),c=(p,l)=>cameo(p,l,{scale}),b=(p,l)=>cameo(p,l,{scale,structure:true});
   return {
-    NUKE:c(m.powerPlant({phase:1}),"POWER PLANT"),
-    PROC:c(m.refinery(),"REFINERY"),
-    PYLE:c(m.barracks({wave:2}),"BARRACKS"),
-    WEAP:c(m.factory({open:0}),"VEHICLE FACTORY"),
-    GTWR:c(m.guardTower(),"GUARD TOWER"),
-    FACT:c(m.constructionYard(),"CONST YARD"),
+    NUKE:b(m.powerPlant({phase:1}),"POWER PLANT"),
+    PROC:b(m.refinery(),"REFINERY"),
+    PYLE:b(m.barracks({wave:2}),"BARRACKS"),
+    WEAP:b(m.factory({open:0}),"VEHICLE FACTORY"),
+    GTWR:b(m.guardTower(),"GUARD TOWER"),
+    FACT:b(m.constructionYard(),"CONST YARD"),
     HARV:c(m.harvester(0),"HARVESTER"),
     JEEP:c(m.jeepBody().concat(m.jeepTurret()),"SCOUT CAR"),
     MTNK:c(tankB.concat(tankT),"BATTLE TANK"),

@@ -315,6 +315,14 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       burn, scorch and set fires; harvester and base vehicle redrawn to
       read apart; larger rifleman; house colour as trim; cameos framed
       alike with a name strip (`test-art.js` checks all of these).
+      Third pass: fires are layered flames with smoke (a single glow
+      shade drew as a white dot); damaged parts scorch to the dark end of
+      their own colour and only a third char black; barracks are two
+      arched huts, the factory has a glazed sawtooth roof, refinery silos
+      are open vats of crystal, the yard's tower crane turns a full circle
+      (its jib vanished for half the turn), the harvester's load heaps
+      above the rim; building cameos face south without the pad, as on the
+      map, over a blueprint grid, with the object's shadow on the plate.
 - [x] **Command interface.** Sidebar plates, buttons with pictograms,
       power gauge and drain marker, build clock, READY/HOLD tags, scroll
       arrows, tabs, radar housing and placement grid (`art/ui.js`); all 178
