@@ -242,9 +242,17 @@ function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false,power}={})
   let x0=P,y0=P,x1=-1,y1=-1;
   for(let y=0;y<P;y++)for(let x=0;x<P;x++)if(probe[y*P+x]&&probe[y*P+x]!==4){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
   const areaW=W-6,areaH=H-STRIP-5;
-  const scale=Math.min(maxScale,areaW/(x1-x0+1),areaH/(y1-y0+1));
-  const cx=(x0+x1+1)/2-P/2,cy=(y0+y1+1)/2-P/2;
-  const origin=[W/2-cx*scale,2+areaH/2+1-cy*scale];
+  // The power badge (top right) is laid out first; the object is then fitted
+  // beside it or below it, whichever leaves it larger, so the badge never
+  // hides part of the building.
+  let badgeWord=null,badgeW=0;
+  if(power!==undefined){badgeWord=(power>0?"+":"-")+Math.abs(power);badgeW=ui.textWidth(badgeWord)+ui.BOLT_W+5;}
+  const boxes=[{x:3,y:3,w:areaW,h:areaH}];
+  if(badgeWord)boxes.splice(0,1,{x:3,y:3,w:W-2-badgeW-4,h:areaH},{x:3,y:12,w:areaW,h:areaH-9});
+  const ow=x1-x0+1,oh=y1-y0+1;
+  const fit=boxes.map(b=>({b,s:Math.min(maxScale,b.w/ow,b.h/oh)})).sort((a,b)=>b.s-a.s)[0];
+  const scale=fit.s,cx=(x0+x1+1)/2-P/2,cy=(y0+y1+1)/2-P/2;
+  const origin=[fit.b.x+fit.b.w/2-cx*scale,fit.b.y+fit.b.h/2-cy*scale];
   // The HD version (sc 2) renders the object at sc times the pixels; plate,
   // bevel and name strip are the 1x ones, each pixel sc x sc.
   const SW=W*sc,SH=H*sc;
@@ -266,9 +274,9 @@ function cameo(parts,label,{k,maxScale=3.2,scale:sc=1,structure=false,power}={})
     if(tw>W-4)throw Error("Cameo label too wide: "+label);
     ui.text(f,label,Math.floor((W-tw)/2),stripTop+2,rampIndex("steel",1));
   }
-  if(power!==undefined){
-    const word=(power>0?"+":"-")+Math.abs(power),c=power>0?rampIndex("grass",0):rampIndex("fire",3);
-    const bw=ui.textWidth(word)+ui.BOLT_W+5,bx=W-2-bw,by=2;
+  if(badgeWord){
+    const word=badgeWord,c=power>0?rampIndex("grass",0):rampIndex("fire",3);
+    const bw=badgeW,bx=W-2-bw,by=2;
     for(let y=by;y<by+9;y++)for(let x=bx;x<bx+bw;x++)f.pixels[y*W+x]=(y===by||y===by+8||x===bx||x===bx+bw-1)?rampIndex("steel",10):rampIndex("steel",15);
     ui.bolt(f,bx+2,by+2,c);ui.text(f,word,bx+3+ui.BOLT_W,by+2,c);
     badge={x0:bx,y0:by,x1:bx+bw,y1:by+9};
@@ -302,7 +310,7 @@ function rosterFrames(scale=1){
     if(i<6)return m.refinery({lights:i});
     if(i<12)return m.refinery({lights:i,full:true});
     if(i<19)return m.refinery({lights:i,dump:(i-12)/6});
-    if(i<24)return m.refinery({lights:i,dump:1-((i-19)%2)*0.15});
+    if(i<24)return m.refinery({lights:i,dump:1-((i-19)%2)*0.15,siphon:(i-19)/4});
     return m.refinery({lights:i,dump:1-(i-24)/5});
   },30,scale);
   // Barracks: idle/active 0-9 (bdata.cpp:3790-3791).
@@ -313,7 +321,9 @@ function rosterFrames(scale=1){
   // 674-683): Door_Stage 0..9, +10 when damaged.
   const door=[],DW=72*scale,DH=48*scale,dopts={width:DW,height:DH,origin:[DW/2,DH/2],scale};
   for(let d=0;d<10;d++)door.push(frame(DW,DH,render(m.factory({open:d/9,doorOnly:true}),dopts)));
-  for(let d=0;d<10;d++)door.push(frame(DW,DH,render(damaged([m.box([0,0,0],[0,0,0],m.M.concDk),...m.factory({open:d/9,doorOnly:true})],5,d),dopts)));
+  // Damaged door: scorched, streaked black. No roof decals or fires: they
+  // sat on the door's top edge and floated across the opening as it rose.
+  for(let d=0;d<10;d++)door.push(frame(DW,DH,render(m.factory({open:d/9,doorOnly:true,damaged:true}),dopts)));
   out["WEAP2.SHP"]=door;
   // Guard tower: 0 normal, 1 damaged.
   out["GTWR.SHP"]=structureFrames(24,24,()=>m.guardTower(),1,scale);

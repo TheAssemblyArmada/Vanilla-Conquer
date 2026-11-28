@@ -330,6 +330,13 @@ UI track (UI-B to UI-E) is delivered inside this milestone. Decisions:
       hatched; explosions have a flash ring, a smooth fireball and grey
       smoke puffs (no per-pixel speckle at 2x), flames shade yellow to
       red, and shells and missiles leave tracers.
+      Fifth pass (checked in a mock scene at game scale): cameos fit the
+      building beside or below the power badge, never under it; the
+      harvester carries house colour on its hopper sides and cab roof; the
+      yard's roof is a pair of hatches in a hazard frame with building
+      stock on the pad; the refinery heaps crystal on its unloading pad
+      and lights its vats while siphoning; the damaged factory door no
+      longer leaves a black bar across the opening.
 - [x] **Command interface.** Sidebar plates, buttons with pictograms,
       power gauge and drain marker, build clock, READY/HOLD tags, scroll
       arrows, tabs, radar housing and placement grid (`art/ui.js`); all 178

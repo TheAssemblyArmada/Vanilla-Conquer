@@ -195,7 +195,10 @@ function harvester(stage=0){
     // crystal at 1x too.
     sphere([-1.8,2.2,8.6],2.3,M.crystal),sphere([1.9,3.6,8.5],2.4,M.crystal),sphere([-0.6,5.4,8.4],1.9,M.crystal),
     box([-5,-1.2,8.5],[5,-0.2,9.4],M.house),
-    box([-5.3,1,5],[-5,7,6.5],M.house),box([5,1,5],[5.3,7,6.5],M.house),
+    // House colour on the hopper sides and cab roof, large enough to tell
+    // whose harvester it is at a glance.
+    box([-5.35,-0.5,4.6],[-5,7.6,7.8],M.house),box([5,-0.5,4.6],[5.35,7.6,7.8],M.house),
+    box([-4.5,-5.4,7.5],[-0.5,-2,8.1],M.house),
     box([-4.5,-6,4],[-0.5,-2,7.5],M.olive),
     box([-4.2,-6.3,5.4],[-0.8,-5.8,7],M.glass),
     box([0.5,-6,4],[4,-3,5.5],M.steelDk),
@@ -258,7 +261,12 @@ function constructionYard({busy=0,blink=0}={}){
     box([-33,-8,1],[8,20,9],M.concrete),
     box([-33,-8,9],[8,-5,10],M.house),
     slope([-31,-12,1],[6,-8,9],1,M.concDk),
-    box([-28,0,9],[2,16,11],M.steelDk),
+    // Roof hatches (where finished sections are lifted out) in a hazard-
+    // yellow frame, and building stock on the pad in front of the hall.
+    box([-29,-1,9],[3,17,9.6],HZ),
+    box([-28,0,9],[-13.3,16,10.8],M.steel),box([-12.7,0,9],[2,16,10.8],M.steel),
+    ...[0,1,2].map(i=>box([-31+i*0.6,20.6,1+i*1.1],[-17-i*0.6,22.6,2+i*1.1],M.steelDk)),
+    box([-14,20.4,1],[-6,22.8,4.2],M.house),box([-4,20.6,1],[3,22.6,2.6],M.concrete),
     box([12,-4,1],[32,20,12],M.olive),
     box([14,-2,12],[30,10,15],M.glass),
     box([12,17,1],[32,20,12],M.house),
@@ -272,7 +280,7 @@ function constructionYard({busy=0,blink=0}={}){
     // Detail: roof seams and vents, hall windows and doors, cabin vents,
     // hazard stripes on the pad, crane cable.
     ...D([
-      ...seams(-28,0,2,16,11,4,"y"),
+      ...seams(-28,0,-13.3,16,10.8,2.4,"x",M.steelDk),...seams(-12.7,0,2,16,10.8,2.4,"x",M.steelDk),
       ...vent(-12,-2,9),...vent(-4,-2,9),
       ...windows(-32,-2,20,4,7,5),
       box([-6,20,1],[2,20.4,7],M.steelDk),
@@ -310,21 +318,25 @@ function powerPlant({phase=0}={}){
 }
 // Refinery (PROC, 3x3): silo bank, processing hall and an unloading pad on
 // the south side where the harvester docks. dump = 0..1 tips the hopper.
-function refinery({lights=0,full=false,dump=0}={}){
+function refinery({lights=0,full=false,dump=0,siphon=-1}={}){
   const lit=full?(lights%2?M.light:M.lightOff):(lights%3===0?M.greenLt:M.lightOff);
   const tilt=dump*4;
+  // While siphoning, the vats light up in turn as the crystal arrives.
+  const vat=k=>siphon>=0&&((Math.round(siphon*4)+k)%2===0)?{ramp:"crystal",lo:0,hi:1,glow:true}:M.crystal;
   return [
     pad(72,72),
     // Silos open at the top on a vat of crystal: the link to the harvester's
     // load and the crystal fields.
-    cyl([-22,-15,0],8,1,14,M.steel),cyl([-22,-15,0],6.3,14,14.6,M.crystal),
-    cyl([-3,-15,0],8,1,14,M.steel),cyl([-3,-15,0],6.3,14,14.6,M.crystal),
+    cyl([-22,-15,0],8,1,14,M.steel),cyl([-22,-15,0],6.3,14,14.6,vat(0)),
+    cyl([-3,-15,0],8,1,14,M.steel),cyl([-3,-15,0],6.3,14,14.6,vat(1)),
     box([-32,-6,1],[18,14,12],M.concrete),
     box([-32,11,1],[18,14,12],M.house),
     box([18,-20,1],[34,14,16],M.olive),
     box([20,-18,16],[32,-4,18],M.house),
     box([-12,14,1],[16,34,2],M.concDk),
     box([-10,16,2],[14,32,3+tilt],M.steelDk),
+    // Unloading: the load heaps on the platform as the harvester tips it.
+    ...(dump>0.05?[sphere([2,24,2+tilt*0.6],2.5+dump*3.5,M.crystal),sphere([-3,27,2+tilt*0.4],1.5+dump*2.5,M.crystal)]:[]),
     box([-4,-4,12],[10,4,14],M.glass),
     sphere([-30,12,13],1.6,lit),sphere([16,12,13],1.6,lit),sphere([33,-6,17],1.6,lit),
     // Detail: silo bands and ladders, feed pipes, hall roof seams and vents,
@@ -370,10 +382,13 @@ function barracks({wave=0}={}){
 // Vehicle factory (WEAP, 3x3): tall assembly hall with a big south door.
 // The door is drawn by the separate WEAP2 overlay (doorOnly) so the engine
 // can animate it; open = 0..1.
-function factory({open=0,doorOnly=false}={}){
+function factory({open=0,doorOnly=false,damaged=false}={}){
   const door=[];
   const h=10*(1-open);
-  if(h>0.4)door.push(box([-14,24,2+10-h],[14,26,12],M.steelDk));
+  if(h>0.4){
+    door.push(box([-14,24,2+10-h],[14,26,12],damaged?{ramp:"steel",lo:11,hi:15}:M.steelDk));
+    if(damaged)for(const x of [-9,-2,6])door.push(box([x,26,Math.max(2+10-h,4)],[x+2.5,26.3,12],M.burnt));
+  }
   if(doorOnly)return door;
   return [
     pad(72,72),
