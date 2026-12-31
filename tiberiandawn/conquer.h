@@ -771,3 +771,9 @@
 #define TXT_BONUS_MISSION_5                         754 // Bonus Mission 5
 #define TXT_LOW_POWER                               755
 #define TXT_INSUFFICIENT_FUNDS                      756
+
+#ifdef FRENCH
+// Only in the French string table, see Text_String().
+#define TXT_MAP_NEXT_MISS2 4500 // MISSION
+#define TXT_GDI_NAME2      4501 // INTERNATIONAL
+#endif
