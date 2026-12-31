@@ -2203,22 +2203,6 @@ void Play_Movie(char const* name, ThemeType theme, bool clrscrn)
                 Brokeout = false;
                 // Suspend_Audio_Thread();
 
-#if (FRENCH | GERMAN | JAPANESE)
-                /*
-                ** Kludge to use the old palette interpolation table for CC2TEASE
-                ** unless the covert CD is inserted.
-                */
-                if (!stricmp(palname, "CC2TEASE.VQP")) {
-                    int cd_index = Get_CD_Index(CCFileClass::Get_CD_Drive(), 1 * 60);
-                    /*
-                    ** If cd_index == 2 then its a covert CD
-                    */
-                    if (cd_index != 2) {
-                        strcpy(palname, "OLDCC2T.VQP");
-                    }
-                }
-#endif //(FRENCH | GERMAN)
-
 #if (GERMAN)
                 /*
                 ** Kludge to use a different palette interpolation table for RETRO.VQA

@@ -939,6 +939,19 @@ inline CELL Adjacent_Cell(CELL cell, DirType dir)
 // inline FacingType Facing_To_8(DirType facing) {return (FacingType)(((unsigned char)(facing|0x10))>>5);}
 inline char const* Text_String(int string)
 {
+#ifdef FRENCH
+    // The French string table has two extra entries (second lines of two captions),
+    // so every string that follows them is shifted compared to the English table.
+    if (string == TXT_MAP_NEXT_MISS2) {
+        string = 504;
+    } else if (string == TXT_GDI_NAME2) {
+        string = 662;
+    } else if (string >= TXT_NOD_NAME) {
+        string += 2;
+    } else if (string >= TXT_MAP_SELECT) {
+        string += 1;
+    }
+#endif
     return (Extract_String(SystemStrings, string));
 };
 
